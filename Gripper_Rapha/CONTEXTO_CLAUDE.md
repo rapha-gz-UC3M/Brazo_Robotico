@@ -155,14 +155,14 @@ Lo más delicado:
 |---|---|
 | D0, D1 | Libres (son el USB) |
 | **D2** | Encoder de la base, C1 (interrupción) |
-| **D3** | Final de carrera 1, NO |
+| **D3** | Final de carrera 1, NC (C a GND) |
 | **D4** | Encoder de la base, C2 |
 | **D5** | DRV8871 base, IN1 (PWM) |
 | **D6** | DRV8871 hombro, IN1 (PWM) |
 | **D7** | DRV8871 base, IN2 |
 | **D8** | Botón de cambio de articulación (o SW del joystick) |
 | **D9** | Servo, cable naranja (el Servo usa el Timer1: D9 y D10 ya no dan PWM) |
-| **D10** | Final de carrera 2, NO |
+| **D10** | Final de carrera 2, NC (C a GND) |
 | **D11** | DRV8871 codo, IN1 (PWM) |
 | **D12** | DRV8871 hombro, IN2 |
 | D13 | Libre |
@@ -222,8 +222,9 @@ el eje se bloquea, el motor se calienta.
 
 - **Potenciómetros B10K:** patas de los extremos a 5 V y GND (da igual cuál a cuál), la **central** a A0 (hombro)
   o A1 (codo). Condensador de 100 nF entre la central y GND, cerca del Arduino. Nunca la central a 5 V o GND.
-- **Finales de carrera y bumper:** microinterruptores sin alimentación: COM a GND, NO al pin, NC libre. El Arduino
-  usa su resistencia interna (pull-up): pulsado = LOW. FC1 (D3) es el del lado al que gira la base en positivo
+- **Finales de carrera:** microinterruptores sin alimentación, montados en **NC**: C (común) a GND y NC al pin; NO
+  libre. Con la resistencia interna (pull-up), sin pulsar el pin lee LOW y **pulsado o cable suelto lee HIGH** (así un
+  cable suelto se detecta como pulsado). `brazo_prueba` v2 ya usa esta lógica (`FC_NC = true`). FC1 (D3) es el del lado al que gira la base en positivo
   (horario visto desde arriba en `brazo_prueba`). Si son módulos de 3 pines (VCC, GND, OUT), VCC a 5 V.
 - **Servo MG90S:** marrón a GND, rojo a 5 V, naranja a D9. Condensador de 470 µF (≥ 10 V) entre rojo y marrón,
   la franja al marrón. Alargador de servo para los ~70–80 cm hasta la tabla.
@@ -237,7 +238,25 @@ el eje se bloquea, el motor se calienta.
 
 Hay **dos programas de Arduino** en `Gripper_Rapha/SOFTWARE/`:
 
-### 6.1 `brazo_prueba/brazo_prueba.ino` — el que se usa ahora (primera prueba)
+### 6.1 `brazo_prueba/brazo_prueba.ino` — el que se usa ahora (v2, 8/12/2026)
+
+**v2** (tras la primera prueba real, en la que el hombro caía con los motores sueltos, el servo vibraba y hubo un
+corto al desconectar la pinza):
+- Al encender hace solo: diagnóstico de cableado → cuenta atrás de 5 s → **autotest** (cada motor da dos
+  empujones; comprueba que mueve SU sensor, detecta cables cruzados, aprende el sentido de cada sensor y dónde es
+  "arriba" por la gravedad) → cuenta atrás → **secuencia** (base +15°, hombro sube 10°, codo sube 10°, abrir y cerrar
+  pinza, volver) y se queda sosteniendo. Escribir cualquier cosa por el Monitor Serie la cancela.
+- Motores parados = **freno** del DRV8871 (IN1 = IN2 = 1), que sujeta el brazo mucho mejor que dejarlo suelto.
+- Servo: pin D9 a LOW al arrancar (no vibra), movimiento lento y se suelta (detach) al llegar.
+- LED de la placa (D13) con códigos de error 1–8 (explicados al principio del archivo); el último error se guarda en
+  EEPROM y se ve con `log`. Si un arranque se corta en mitad de la secuencia (caída de tensión), el siguiente no
+  mueve nada y avisa (código 8).
+- Detecta: potenciómetro al aire (con el pull-up interno), extremos sueltos, ruido, finales de carrera sueltos,
+  encoder sin señal, sin 12 V, cables cruzados, bloqueo, no sostener la postura, no llegar a tiempo.
+- Ocupa ~23 KB (71 % del UNO). Probado en un simulador con fallos inyectados (sin 12 V, potenciómetro suelto,
+  finales de carrera sueltos, encoder sin señal, potenciómetros cruzados, corte de tensión).
+
+Descripción de la versión anterior (v1), que sigue valiendo para las órdenes por terminal:
 
 Un solo archivo para el Arduino IDE, ya preparado para los **DRV8871**. Ocupa ~19 KB (58 % del UNO). Se probó en el
 simulador (homing, movimientos, límites, detección de cableado al revés).
