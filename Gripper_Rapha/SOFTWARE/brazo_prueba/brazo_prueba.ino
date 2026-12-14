@@ -1,12 +1,12 @@
 // =====================================================================================================
-//  brazo_prueba.ino  -  Pruebas del brazo robótico (UC3M). Un solo archivo para el Arduino IDE.  v2
+//  brazo_prueba.ino  -  Pruebas del brazo robótico (UC3M). Un solo archivo para el Arduino IDE.  v3.1
 //
 //  AL ENCENDER (con o sin portátil):
 //    1. Diagnóstico de cableado (sin mover nada): finales de carrera, potenciómetros, arranque anterior.
 //    2. Cuenta atrás de 5 s (LED rápido). Escribir cualquier cosa por el Monitor Serie la CANCELA.
 //    3. Autotest de motores: cada motor da dos empujones cortos (+ y -). Comprueba que cada sensor se mueve
 //       con SU motor, aprende el sentido de cada sensor y empieza a sostener esa articulación.
-//    4. Cuenta atrás de 5 s y SECUENCIA: base un poco, hombro arriba, codo arriba, abrir y cerrar la pinza,
+//    4. Cuenta atrás de 5 s, HOMING de la base (gira en + hasta FC1 y vuelve a 0) y SECUENCIA: base un poco, hombro arriba, codo arriba, abrir y cerrar la pinza,
 //       y vuelta a la postura de inicio. Al acabar se queda sosteniendo el brazo (LED lento).
 //    Si algo falla: el LED de la placa (pin 13) parpadea N veces, pausa, y repite (código de error abajo).
 //    El último error se guarda: al conectar el portátil, escribe "log" para verlo.
@@ -42,7 +42,15 @@ const uint8_t PIN_IN2[3] = { 7, 12, A2 };           // sentido
 const bool    FC_NC = true;                         // finales de carrera conectados en NC (C a GND, NC al pin)
 
 // ---------------------------------------------- SECUENCIA AUTOMÁTICA ---------------------------------
+// QUÉ HACE AL ENCENDER. Cambia SOLO este número (el resto del programa es igual en las 5 pruebas):
+//   0 = todo: homing + base + hombro + codo + pinza      3 = solo codo (sube PRUEBA_GRADOS y vuelve)
+//   1 = solo homing de la base                           4 = solo pinza (abrir y cerrar; no mueve motores)
+//   2 = solo hombro (sube PRUEBA_GRADOS y vuelve)
+const uint8_t PRUEBA           = 0;
+const float   PRUEBA_GRADOS    = 30;                // grados que sube el hombro / codo en las pruebas 2 y 3
 const bool    SECUENCIA_AUTO   = true;              // false: al encender solo hace el diagnóstico
+const bool    HOMING_AUTO      = true;              // homing de la base (contra FC1) antes de la secuencia
+const float   HOMING_MAX_GIRO  = 150;               // grados que puede girar buscando FC1 antes de dar error
 const uint8_t ESPERA_S         = 5;                 // segundos de cuenta atrás (dos veces)
 const float   SEC_BASE         = 15;                // grados que gira la base (+ = horario)
 const float   SEC_HOMBRO       = 10;                // grados que sube el hombro
@@ -61,8 +69,9 @@ const uint8_t SERVO_PASO_MS = 15;                   // 1 grado cada 15 ms: movim
 const int16_t PWM_MAX[3]   = { 110, 200, 160 };     // de 255. El hombro necesita más para sostener el brazo
 const int16_t PWM_MIN[3]   = { 35, 40, 40 };        // PWM que vence el rozamiento (zona muerta)
 const int16_t PWM_RAMPA    = 8;                     // cambio máximo de PWM por ciclo (arranques suaves)
-const int16_t PWM_TEST[3]  = { 65, 100, 90 };       // empujones del autotest
-const uint16_t T_TEST_MS   = 300;
+const int16_t PWM_TEST[3]  = { 90, 160, 130 };      // PWM MÁXIMO de los empujones del autotest (sube poco a poco)
+const uint16_t T_TEST_MS   = 700;                   // duración máxima de cada empujón
+const float   PULSO_GRADOS = 4;                     // el empujón se corta en cuanto la articulación se mueve esto
 const int16_t PWM_HOMING   = 55;
 const float   VEL_DEF[3]   = { 10, 6, 6 };          // grados/s
 const float   VEL_TOPE     = 20;
@@ -92,8 +101,12 @@ struct Registro {                                   // lo que pasó en el últim
   uint8_t enMarcha;                                 // 1 mientras corre la secuencia (si se queda a 1: se cortó)
   uint8_t ultimoCodigo, ultimoPaso;
   uint16_t arranques;
+  uint16_t programa, detalle;                       // qué programa lo grabó y qué texto de error
+  float qErr[3];                                    // ángulos de base, hombro y codo al fallar
 };
-const uint16_t MAGIA = 0xB5A3, MAGIA_REG = 0x51C7;
+const uint16_t MAGIA = 0xB5A3, MAGIA_REG = 0x51C8;
+// huella de esta compilación: el texto del error guardado solo se puede leer con el mismo programa
+const uint16_t PROGRAMA = (__TIME__[3] - '0') * 600 + (__TIME__[4] - '0') * 60 + (__TIME__[6] - '0') * 10 + (__TIME__[7] - '0') + (__TIME__[1] - '0') * 3600;
 const int DIR_REG = 100;
 Ajustes aj; Registro reg;
 
@@ -191,7 +204,9 @@ void error(uint8_t codigo, const __FlashStringHelper *detalle, bool pararTodo) {
   if (pararTodo) { frenarTodo(); modo = FALLO; }
   if (!codigoError || codigo < codigoError) codigoError = codigo;
   patronLed = 10 + codigoError;
-  reg.ultimoCodigo = codigo; reg.ultimoPaso = pasoActual; reg.enMarcha = 0; guardarReg();
+  reg.ultimoCodigo = codigo; reg.ultimoPaso = pasoActual; reg.enMarcha = 0;
+  reg.programa = PROGRAMA; reg.detalle = (uint16_t)(uintptr_t)detalle; for (uint8_t k = 0; k < 3; k++) reg.qErr[k] = q[k];
+  guardarReg();
   Serial.print(F("!! ERROR ")); Serial.print(codigo); Serial.print(F(": ")); Serial.println(TEXTO_ERROR[codigo]);
   Serial.print(F("   ")); Serial.println(detalle);
 }
@@ -253,6 +268,11 @@ void vigilar(uint8_t j) {
     reves[j] = contra ? reves[j] + 1 : 0;
     if (reves[j] >= 2) { frenar(j); error(6, F("una articulacion gira al reves de su motor: repite con: test"), false); return; }
     tVent[j] = ahora; qVent[j] = q[j];
+  }
+  if (fabs(ref[j] - q[j]) > 15) {                  // se escapa: sentido aprendido mal, sensor patina o sin fuerza
+    frenar(j);
+    error(7, j == 1 ? F("el hombro se escapa (>15 grados de donde deberia): frenado antes del tope") : (j == 2 ? F("el codo se escapa (>15 grados de donde deberia): frenado antes del tope") : F("la base se escapa (>15 grados de donde deberia)")), false);
+    return;
   }
   if (!moviendo[j] && fabs(ref[j] - q[j]) > 8) {    // no consigue sostener la postura
     if (!tLejos[j]) tLejos[j] = ahora;
@@ -354,20 +374,32 @@ bool diagnosticoInicial() {
 // Cada motor: empujón + (T_TEST_MS), pausa, empujón -, pausa. Se miran los TRES sensores para detectar
 // cables cruzados, se aprende el sentido del sensor y, con la diferencia entre subir y bajar, dónde es arriba.
 float sensorCrudo(uint8_t j) { return crudo(j); }
-void pulso(uint8_t j, int pwm, uint16_t ms) {
-  uint32_t t0 = millis();
-  while (millis() - t0 < ms) {
-    if (j == 0 && ((pwm > 0 && fc1()) || (pwm < 0 && fc2()))) escribirMotor(0, 0); else escribirMotor(j, pwm);
+// Empujón que va subiendo el PWM poco a poco desde PWM_MIN hasta que la articulación se mueve PULSO_GRADOS
+// (o hasta PWM_TEST / T_TEST_MS). A favor de la gravedad se mueve enseguida con poco PWM y se corta antes de
+// llegar a ningún tope; en contra necesita más. Devuelve el PWM al que se movió (sirve para saber dónde es arriba).
+int pulso(uint8_t j, int8_t sentido, int pwmMax) {
+  uint32_t t0 = millis(); leerSensores(); float c[3]; for (uint8_t k = 0; k < 3; k++) c[k] = crudo(k);
+  int pwm = PWM_MIN[j];
+  while (millis() - t0 < T_TEST_MS) {
+    leerSensores();
+    if (fabs(crudo(j) - c[j]) >= PULSO_GRADOS) break;
+    bool otro = false;                                // si se mueve OTRA articulación (cables cruzados), cortar ya
+    for (uint8_t k = 0; k < 3; k++) if (k != j && fabs(crudo(k) - c[k]) >= 2 * PULSO_GRADOS) otro = true;
+    if (otro) break;
+    if (j == 0 && ((sentido > 0 && fc1()) || (sentido < 0 && fc2()))) break;
+    escribirMotor(j, sentido * pwm);
     esperar(10);
+    pwm = min(pwm + 3, pwmMax);
   }
   escribirMotor(j, 0); uAplic[j] = 0;
+  return pwm;
 }
 bool testMotor(uint8_t j) {
   float c0[3], c1[3], c2[3];
   leerSensores(); for (uint8_t k = 0; k < 3; k++) c0[k] = sensorCrudo(k);
-  pulso(j, PWM_TEST[j], T_TEST_MS); esperar(300);
+  int p1 = pulso(j, 1, PWM_TEST[j]); esperar(300);
   leerSensores(); for (uint8_t k = 0; k < 3; k++) c1[k] = sensorCrudo(k);
-  pulso(j, -PWM_TEST[j], T_TEST_MS); esperar(300);
+  int p2 = pulso(j, -1, PWM_TEST[j]); esperar(300);
   leerSensores(); for (uint8_t k = 0; k < 3; k++) c2[k] = sensorCrudo(k);
   if (cancelado) return false;
   float mas = c1[j] - c0[j], menos = c2[j] - c1[j];
@@ -377,10 +409,13 @@ bool testMotor(uint8_t j) {
     float d = fabs(c1[k] - c0[k]) + fabs(c2[k] - c1[k]);
     if (d > otro) otro = d;
   }
-  Serial.print(F(" grados (otros sensores ")); Serial.print(otro, 1); Serial.println(F(")"));
+  Serial.print(F(" grados (otros sensores ")); Serial.print(otro, 1); Serial.print(F("), pwm + ")); Serial.print(p1);
+  Serial.print(F(" / - ")); Serial.println(p2);
   float propio = fabs(mas) + fabs(menos);
-  if (fabs(mas) > 25 || fabs(menos) > 25) { error(7, F("se ha movido demasiado en el autotest: baja PWM_TEST"), false); return false; }
+  if (fabs(mas) > 15 || fabs(menos) > 15) { error(7, F("se ha movido demasiado en el autotest: baja PWM_TEST"), false); return false; }
   bool mismoLado = (mas > 0) == (menos > 0);      // solo deriva (gravedad sin motor): no cuenta como movimiento
+  if (mismoLado && p1 >= PWM_TEST[j] && p2 >= PWM_TEST[j]) mas = menos = 0;   // PWM al máximo y solo cae: no hay 12 V
+  propio = fabs(mas) + fabs(menos);
   if (propio < 1.0 || (mismoLado && fabs(mas) < 5 && fabs(menos) < 5)) {
     if (otro > 6.0) { error(6, j == 1 ? F("el motor del hombro mueve otro sensor (A0/A1 o motores cambiados)") : (j == 2 ? F("el motor del codo mueve otro sensor (A0/A1 o motores cambiados)") : F("el motor de la base mueve el hombro o el codo")), false); return false; }
     return false;                                   // no se movió nada: lo decide autotest()
@@ -390,7 +425,9 @@ bool testMotor(uint8_t j) {
   sgn[j] = mas > 0 ? 1 : -1;
   // "arriba": a igual empujón, a favor de la gravedad se mueve bastante más
   float a = fabs(mas), b = fabs(menos);
-  if (j > 0 && a > 1.4 * b) subir[j] = -1;          // el + bajó más: arriba es -
+  if (j > 0 && p1 > p2 + 15) subir[j] = 1;           // el + necesitó bastante más PWM: el + sube
+  else if (j > 0 && p2 > p1 + 15) subir[j] = -1;
+  else if (j > 0 && a > 1.4 * b) subir[j] = -1;     // el + bajó más: arriba es -
   else if (j > 0 && b > 1.4 * a) subir[j] = 1;
   else subir[j] = SUBIR_DEF[j];
   sano[j] = true;
@@ -423,6 +460,7 @@ bool autotest() {
 }
 
 // ---------------------------------------------- SECUENCIA -------------------------------------------------
+bool homing();
 bool cuentaAtras(uint8_t s) {
   patronLed = 1;
   for (uint8_t i = s; i > 0 && !cancelado; i--) { Serial.print(i); Serial.print(' '); esperar(1000); }
@@ -432,41 +470,53 @@ bool cuentaAtras(uint8_t s) {
 }
 void secuencia() {
   cancelado = false; codigoError = 0; pasoActual = 0;
-  if (!autotest()) { Serial.println(F("Secuencia cancelada.")); return; }
-  Serial.println(F("Autotest OK. La secuencia empieza en:"));
+  const char *nombres[] = { "todo", "solo homing", "solo hombro", "solo codo", "solo pinza" };
+  Serial.print(F("PRUEBA ")); Serial.print(PRUEBA); Serial.print(F(": ")); Serial.println(nombres[PRUEBA]);
+  const bool hHoming = PRUEBA == 0 || PRUEBA == 1, hBase = PRUEBA == 0, hHombro = PRUEBA == 0 || PRUEBA == 2,
+             hCodo = PRUEBA == 0 || PRUEBA == 3, hPinza = PRUEBA == 0 || PRUEBA == 4;
+  const float gHombro = PRUEBA == 2 ? PRUEBA_GRADOS : SEC_HOMBRO, gCodo = PRUEBA == 3 ? PRUEBA_GRADOS : SEC_CODO;
+  if (PRUEBA != 4) {                                // la prueba de la pinza no toca los motores (quedan frenados)
+    if (!autotest()) { Serial.println(F("Secuencia cancelada.")); return; }
+    Serial.println(F("Autotest OK. La secuencia empieza en:"));
+  } else Serial.println(F("Solo pinza: los motores quedan frenados. Sujeta el brazo. Empieza en:"));
   if (!cuentaAtras(ESPERA_S)) { Serial.println(F("Cancelada.")); return; }
   reg.enMarcha = 1; guardarReg();
+  if (hHoming && HOMING_AUTO) { pasoActual = 7; if (!homing()) goto fin; esperar(800); }
   float inicio[3]; for (uint8_t j = 0; j < 3; j++) inicio[j] = objetivo[j];
-  pasoActual = 1; if (!mover(0, SEC_BASE) || !esperarMovimiento(0)) goto fin; esperar(800);
-  pasoActual = 2; if (!mover(1, subir[1] * SEC_HOMBRO) || !esperarMovimiento(1)) goto fin; esperar(800);
-  pasoActual = 3; if (!mover(2, subir[2] * SEC_CODO) || !esperarMovimiento(2)) goto fin; esperar(800);
+  if (hBase) { pasoActual = 1; if (!mover(0, SEC_BASE) || !esperarMovimiento(0)) goto fin; esperar(800); }
+  if (hHombro) { pasoActual = 2; if (!mover(1, subir[1] * gHombro) || !esperarMovimiento(1)) goto fin; esperar(800); }
+  if (hCodo) { pasoActual = 3; if (!mover(2, subir[2] * gCodo) || !esperarMovimiento(2)) goto fin; esperar(800); }
+  if (hPinza) {
   pasoActual = 4; Serial.println(F("-> pinza abrir")); pinza(SERVO_ABIERTA); if (!esperarPinza()) goto fin; esperar(500);
   pasoActual = 5; Serial.println(F("-> pinza cerrar")); pinza(SERVO_CERRADA); if (!esperarPinza()) goto fin; esperar(800);
-  if (VOLVER_AL_FINAL) {
+  }
+  if (VOLVER_AL_FINAL && PRUEBA != 4) {
     pasoActual = 6;
-    for (int8_t j = 2; j >= 0; j--) { if (!mover(j, inicio[j] - objetivo[j]) || !esperarMovimiento(j)) goto fin; esperar(500); }
+    for (int8_t j = 2; j >= 0; j--) { if (fabs(inicio[j] - objetivo[j]) < 0.05) continue; if (!mover(j, inicio[j] - objetivo[j]) || !esperarMovimiento(j)) goto fin; esperar(500); }
   }
   pasoActual = 0;
 fin:
   reg.enMarcha = 0; guardarReg();
   if (pasoActual == 0 && !codigoError) {
     reg.ultimoCodigo = 0; reg.ultimoPaso = 0; guardarReg();
-    patronLed = 3; Serial.println(F("SECUENCIA TERMINADA. El brazo sigue sostenido: sujetalo antes de apagar."));
+    patronLed = 3; Serial.println(PRUEBA == 4 ? F("PRUEBA TERMINADA (motores frenados).") : F("SECUENCIA TERMINADA. El brazo sigue sostenido: sujetalo antes de apagar."));
   } else if (cancelado) Serial.println(F("Secuencia cancelada."));
   else { Serial.print(F("Secuencia parada en el paso ")); Serial.println(pasoActual); }
 }
 
 // ---------------------------------------------- HOMING DE LA BASE (por órdenes) -------------------------
-void homing() {
-  if (!sano[0]) { Serial.println(F("! la base no esta comprobada: escribe test")); return; }
-  if (fc2()) { Serial.println(F("! FC2 pulsado o desconectado")); return; }
+bool homing() {
+  if (!sano[0]) { Serial.println(F("! la base no esta comprobada: escribe test")); return false; }
+  if (fc2()) { error(5, F("homing: FC2 pulsado o desconectado"), false); return false; }
   Serial.println(F("homing: la base gira en + hasta FC1..."));
   frenar(0); homed = false; modo = ACTIVO;
   float ini = q[0]; uint32_t t0 = millis();
   while (!fc1()) {
-    if (fc2()) { frenar(0); error(5, F("homing: ha pisado FC2 (FC1 y FC2 cambiados, o el + de la base va al reves: invertir base)"), false); return; }
-    if (millis() - t0 > 1500 && q[0] - ini < 0.5) { frenar(0); error(4, F("homing: la base no se mueve"), false); return; }
-    if (millis() - t0 > 20000 || cancelado) { frenar(0); error(5, F("homing: no encuentra FC1 en 20 s"), false); return; }
+    if (cancelado) { frenar(0); return false; }
+    if (fc2()) { frenar(0); error(5, F("homing: ha pisado FC2 (FC1 y FC2 cambiados, o el + de la base va al reves: invertir base)"), false); return false; }
+    if (millis() - t0 > 1500 && q[0] - ini < 0.5) { frenar(0); error(4, F("homing: la base no se mueve"), false); return false; }
+    if (fabs(q[0] - ini) > HOMING_MAX_GIRO) { frenar(0); error(5, F("homing: ha girado mucho sin encontrar FC1 (FC1 suelto o mal colocado). Para no enrollar cables, se para"), false); return false; }
+    if (millis() - t0 > 20000) { frenar(0); error(5, F("homing: no encuentra FC1 en 20 s"), false); return false; }
     escribirMotor(0, PWM_HOMING); esperar(10);
   }
   escribirMotor(0, 0);
@@ -475,9 +525,10 @@ void homing() {
   homed = true; empezarASostener(0);
   Serial.println(F("homing: FC1 encontrado, volviendo a 0"));
   for (uint8_t i = 0; i < 4 && fabs(objetivo[0]) > 0.5; i++) {
-    if (!mover(0, constrain(-objetivo[0], -PASO_MAX, PASO_MAX)) || !esperarMovimiento(0)) return;
+    if (!mover(0, constrain(-objetivo[0], -PASO_MAX, PASO_MAX)) || !esperarMovimiento(0)) return false;
   }
   Serial.println(F("homing terminado: base en 0"));
+  return true;
 }
 
 // ---------------------------------------------- ESTADO Y ÓRDENES --------------------------------------
@@ -497,7 +548,13 @@ void imprimirLog() {
   if (!reg.ultimoCodigo) { Serial.println(F("Sin errores en la ultima secuencia")); return; }
   Serial.print(F("Ultimo error: ")); Serial.print(reg.ultimoCodigo); Serial.print(F(" (")); Serial.print(TEXTO_ERROR[reg.ultimoCodigo]);
   Serial.print(F(") en el paso ")); Serial.println(reg.ultimoPaso);
-  Serial.println(F("Pasos: 0 diagnostico/autotest, 1 base, 2 hombro, 3 codo, 4 abrir pinza, 5 cerrar, 6 volver"));
+#ifdef __AVR__
+  if (reg.programa == PROGRAMA && reg.detalle) { Serial.print(F("   detalle: ")); Serial.println((const __FlashStringHelper *)reg.detalle); }
+  else Serial.println(F("   (detalle no disponible: el error lo guardo otro programa)"));
+#endif
+  Serial.print(F("   angulos al fallar: base ")); Serial.print(reg.qErr[0], 1); Serial.print(F(", hombro ")); Serial.print(reg.qErr[1], 1);
+  Serial.print(F(", codo ")); Serial.println(reg.qErr[2], 1);
+  Serial.println(F("Pasos: 0 diagnostico/autotest, 1 base, 2 hombro, 3 codo, 4 abrir pinza, 5 cerrar, 6 volver, 7 homing"));
 }
 void ayuda() {
   Serial.println(F("base N | hombro N | codo N   girar N grados (+ = eje del motor en sentido horario)"));
@@ -582,7 +639,7 @@ void setup() {
   bool cortado = reg.enMarcha;
   reg.enMarcha = 0; guardarReg();
   wdt_enable(WDTO_250MS);
-  Serial.println(F("\nBrazo v2. Escribe cualquier cosa para cancelar la secuencia automatica. 'ayuda' = ordenes"));
+  Serial.println(F("\nBrazo v3.1. Escribe cualquier cosa para cancelar la secuencia automatica. 'ayuda' = ordenes"));
   if (cortado) {
     error(8, F("el arranque anterior se corto en mitad de la secuencia: probable caida de tension (servo o motores). Esta vez no se mueve; apaga y enciende para reintentar"), false);
     return;
