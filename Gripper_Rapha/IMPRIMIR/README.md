@@ -43,7 +43,7 @@ En la columna "Origen": **Vasil / Ignacio** = su pieza sin cambios, **modificada
 **No se imprimen** `Eje Parte 3` ni su clip (en la punta va el casquillo del gripper), ni la corona, el piñón, las
 paletas, los shields o `BASE_TAPA_SUP` originales: los sustituyen las versiones de aquí.
 
-## 3_gripper (10 archivos)
+## 3_gripper (12 archivos)
 
 | Archivo | Soportes | Relleno | Notas |
 |---|---|---|---|
@@ -52,6 +52,7 @@ paletas, los shields o `BASE_TAPA_SUP` originales: los sustituyen las versiones 
 | `contraplaca_acople` | No | 50 % | |
 | `base_plate` | No (solo algún puente pequeño) | 30 % | |
 | `gear_left`, `gear_right` | No | 100 % | |
+| `gear_right_eje4_6`, `gear_right_eje4_4` | No | 100 % | Iguales que `gear_right` pero con el agujero del eje del servo a Ø4,6 y Ø4,4 (el original, Ø4,9, deja resbalar el eje). Se mete a presión para que las estrías tallen el plástico, más el tornillo central del servo. Probar primero el de 4,6; si entra suelto, el de 4,4 |
 | `arm_left`, `arm_right` | No | 100 % | |
 | `jaw_left`, `jaw_right` | No | 40 % | Mejor agarre con goma, TPU o cinta antideslizante |
 
