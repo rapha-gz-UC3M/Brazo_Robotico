@@ -1,10 +1,11 @@
 # Contexto del proyecto: brazo robótico (UC3M)
 
-**Actualizado el 17 de diciembre de 2026.** Recoge las decisiones del grupo, las pruebas que Rafa comunicó
+**Actualizado el 18 de diciembre de 2026.** Recoge las decisiones del grupo, las pruebas que Rafa comunicó
 en los chats con Claude y Codex y la configuración que figura en los archivos locales.
 
-> **Pruebas con motores suspendidas.** Al conectar la batería, el hombro baja con fuerza sin recibir una orden.
-> Mantener el brazo apoyado, con la batería y el USB desconectados. Ver [estado y siguiente paso](#estado-actual).
+> **Cierre de pruebas decidido por Rafa.** Fallo probable del módulo del codo, arranque del hombro sin resolver
+> y pinza sin validar. Mantener el brazo apoyado y las alimentaciones desconectadas.
+> [Ensayos](ENSAYOS.md) · [Estado de cierre](#estado-actual) · [Entrega](../Entrega_final/README.md)
 
 > Para Claude: trata este archivo como el punto de partida. Antes de afirmar algo sobre una pieza, un pin o un
 > valor, compruébalo en los archivos del repositorio que se citan aquí (por ejemplo `config.h` o `TORNILLERIA.md`),
@@ -34,11 +35,12 @@ en los chats con Claude y Codex y la configuración que figura en los archivos l
 | Carpeta / archivo | Qué hay |
 |---|---|
 | `README.md` | Resumen del montaje y tabla de carpetas |
+| [Ensayos](ENSAYOS.md) | Medidas del 15 al 18 de diciembre, comparación de módulos y limitaciones de las pruebas |
 | `IMPRIMIR/` | **Todos los STL a imprimir**, en 3 subcarpetas: `1_base`, `2_brazo`, `3_gripper`, con su `README.md` (relleno, soportes, orden) |
 | `ENSAMBLAJE/` | Ensamblaje completo: `piezas_colocadas/` (cada pieza en su sitio), `transformaciones.json`, motores de referencia, imágenes y `explosionados/` (7 vistas explosionadas en PNG y en `Explosionados_brazo_robotico.pdf`) |
 | `GRIPPER/` | Diseño de la pinza y notas (peso, servo, apertura) |
 | `TORNILLERIA.md` | Lista completa de tornillos, tuercas y arandelas, y para qué es cada uno |
-| `CABLEADO/` | Guía de cableado en Markdown y dos esquemas en PNG (**versión antigua: ver apartado 5**) |
+| `CABLEADO/` | Pines del DRV8871, diagrama del ensayo del codo y guía histórica para controladores con EN |
 | `SOFTWARE/` | Programas del Arduino, herramientas de PC y simulador (apartado 6) |
 | `scripts/` | Scripts de Python que generan el ensamblaje y los explosionados |
 | `Guía de montaje del brazo robótico.pdf` | Guía de montaje paso a paso con imágenes (exportada de un documento de Rafa; puede estar desactualizada respecto a la tutoría del 10/11) |
@@ -114,7 +116,7 @@ Los apuntes son: *Mechanics and Electronics*, *Hardware Design and BOM*, *Robot 
   `acople_punta`, `casquillo_punta` y `contraplaca_acople`, en lugar de `Brazo_Parte_3` y la muñeca. Eje de la punta:
   un M5 × 40. Las mordazas abren en horizontal.
 - **Variantes de `Shield_2_placa` (placa del motor del codo):**
-  - `Claude outputs/Shield_2_placa_con_cuna.stl` (63,7 × 126,7 × 44,5 mm): versión con una cuna que abraza el motor.
+  - [Shield_2_placa_con_cuna.stl](IMPRIMIR/2_brazo/variantes/Shield_2_placa_con_cuna.stl) (63,7 × 126,7 × 44,5 mm). Variante con una cuna que abraza el motor.
     **Comprobada en el ensamblaje:** mismas medidas exteriores y agujeros que `Shield_2_placa`, no choca con nada en
     todo el recorrido del codo y del hombro, sujeta mejor el motor y no tiene voladizos. Único detalle: el agujero
     del eje del motor es Ø13 mm (antes Ø15), 0,5 mm de holgura por lado; si roza, repasar con broca de 13.
@@ -146,9 +148,10 @@ Lo más delicado:
 
 ## 5. Electrónica y cableado
 
-> **Importante.** La guía de `CABLEADO/` y sus PNG son anteriores al cambio a DRV8871. El esquema mencionado en
-> el chat de Claude no sustituye esos archivos en el repositorio. La tabla siguiente describe los pines previstos
-> en los tres programas del apartado 6.1. Falta cotejar el montaje real y la versión grabada en el UNO.
+> **Importante.** La [guía de cableado](CABLEADO/README.md) distingue el montaje DRV8871 de los PNG históricos
+> `esquema_alimentacion.png` y `esquema_senales.png`. La tabla describe la asignación nominal en los programas
+> del apartado 6.1. El diagnóstico adicional del encoder reutiliza A3 y A5. No consta cómo quedó conectado
+> el prototipo después de intercambiar los módulos.
 
 ### Pines del Arduino UNO en los programas de prueba del 17/12/2026
 
@@ -254,6 +257,10 @@ de carrera. Es una comprobación del código local. No acredita qué binario est
 | [brazo_prueba_solo_base](SOFTWARE/brazo_prueba_solo_base/brazo_prueba_solo_base.ino) | Prueba automática de la base, homing y recorrido entre finales. Ordena frenar hombro y codo sin PID |
 | [brazo_prueba_v3_2](SOFTWARE/brazo_prueba_v3_2/brazo_prueba_v3_2.ino) | Arranque automático activado. `PRUEBA = 1` selecciona homing, pero `autotest()` intenta mover primero el hombro, después el codo y luego la base |
 
+El [diagnóstico adicional del encoder del codo](SOFTWARE/prueba_componentes_encoder/README.md) conserva A1
+y usa C1 en A3 y C2 en A5, sin joystick ni bumper. Cuenta ambos flancos de ambos canales. La conversión
+de 17 292 cuentas por vuelta articular es una estimación. No se usó para el intercambio de módulos.
+
 **Monitor serie de `prueba_componentes`** a 115200 baudios, con nueva línea.
 
 - `e` muestra encoder, A0, A1 y finales de carrera. `ver` repite las lecturas cada 200 ms hasta recibir datos.
@@ -265,14 +272,15 @@ de carrera. Es una comprobación del código local. No acredita qué binario est
   `OK`. Un movimiento pequeño puede quedar por debajo del umbral.
 - `servo N` pide un ángulo de 0 a 180° y desconecta la señal al cabo de unos 1,5 s. Falta calibrar la pinza.
 
-**Cableado antiguo.** [brazo_prueba](SOFTWARE/brazo_prueba/brazo_prueba.ino) es la v3.1. Ese archivo,
-`prueba_1_homing`, `prueba_2_hombro`, `prueba_3_codo`, `prueba_4_pinza` y
-[homing_base](SOFTWARE/base_homing/homing_base/homing_base.ino) conservan FC1 en D3, IN1 del codo en D11
-e IN2 del hombro en D12. No usarlos con el cableado del apartado 5.
+**Cableado antiguo.** El [histórico](SOFTWARE/historico/README.md) contiene `brazo_prueba` v3.1,
+`homing_base` y las cuatro pruebas individuales. Conservan FC1 en D3, IN1 del codo en D11 e IN2
+del hombro en D12. No usarlos con el cableado del apartado 5.
 
-**Grado de verificación.** Claude comunicó que compiló los tres programas actualizados en PC con sustitutos
-de las librerías del Arduino. No consta una compilación para el UNO ni una prueba conjunta con el último
-cambio de pines. La v3.3 con límites fijos y tratamiento de lecturas erráticas quedó como propuesta.
+**Grado de verificación.** El 18/12 se compilaron los tres programas de la tabla, la copia para el encoder
+y `brazo_robotico` para `arduino:avr:uno`, con Arduino CLI 1.6.0, AVR 1.8.8 y Servo 1.3.0.
+Se documentan los [resultados y comandos](SOFTWARE/README.md#verificación-sin-placa).
+El [ensayo del contador](SOFTWARE/prueba_componentes_encoder/tests/encoder.cpp) pasó
+en PC con señales sintéticas. La copia de diagnóstico no se cargó en el UNO. La v3.3 quedó como propuesta.
 
 #### Historial de las versiones v1 y v2 (8/12/2026)
 
@@ -352,7 +360,18 @@ ejemplo `guion_*.txt` y modo `--pty` para usar la GUI sin el brazo.
 
 <a id="estado-actual"></a>
 
-## 7. Estado al 17/12/2026
+## 7. Estado al 18/12/2026
+
+### Cierre de pruebas y documentación
+
+Rafa decidió terminar las pruebas físicas. El [informe vigente](../Entrega_final/Robotic_Arm_Report.pdf)
+separa la demostración grabada de la última comparación de controladores. El PDF del 17/12 se conserva
+en `_descartado/2026-12-17/`. La [ficha de ensayos](ENSAYOS.md) recoge las lecturas con sus limitaciones.
+
+**Codo.** Con el mismo motor y el canal del hombro, el módulo del hombro permitió el giro y el módulo
+del codo no. No consta una tercera prueba de retorno. Las lecturas de D3 y A2, una vez aclarado el orden
+de las etiquetas, concuerdan con lo esperado. El resultado señala al conjunto del DRV8871 del codo.
+No se aisló un fallo del chip ni se verificó la operación bajo carga. No se sustituyó el controlador por un encoder.
 
 ### Incidente abierto del hombro
 
@@ -371,22 +390,20 @@ También se debe descartar que el programa grabado siga usando D12 para el hombr
 No se ha demostrado una avería de D11, D12 o del controlador. Las resistencias propuestas no se han probado
 ni se consideran una protección validada.
 
+**Actualización del 18/12.** Los tirones cesaron tras recolocar varios cables. El LED de alimentación perdió
+brillo al moverlos. Se midieron 0 Ω entre el GND auxiliar y POWER −. Falta establecer la calidad del retorno
+de potencia bajo carga. En una prueba posterior el hombro bajaba con +100 y zumbaba sin subir con −100.
+No se considera cerrado el fallo.
+
 ### Me toca a mí (Rafa)
 
-1. Dejar el brazo apoyado de forma estable, fuera del alcance de las manos durante cualquier movimiento.
-   Mantener la batería y el USB desconectados. No repetir el arranque para reproducir el fallo.
-2. Confirmar qué versión se cargó tras el cambio de pines y si IN1 e IN2 están soldados al módulo.
-3. Sin tensión y con los condensadores descargados, revisar la [continuidad](https://www.fluke.com/es-es/informacion/blog/electrica/que-es-la-continuidad)
-   de D11 a IN2, D6 a IN1 y GND del UNO a masa del controlador. Comprobar si se interrumpe al flexionar
-   suavemente cada tramo. Comparar el Dupont original con uno nuevo y conservar el original identificado.
-   Son comprobaciones pendientes. Para deshacer la sustitución, retirar el nuevo sin alimentación y conservar
-   el montaje desconectado si el original es dudoso.
+Revisar el informe, los cambios y los archivos nuevos en GitHub Desktop. El prototipo queda apoyado y sin
+alimentación. No se necesitan pruebas físicas adicionales para esta revisión documental.
 
 ### Siguiente paso
 
-Antes de reanudar las pruebas, identificar la causa y verificar el estado de las señales al arranque con los
-motores eléctricamente desconectados y el brazo apoyado. Registrar versión, pines y mediciones. Quedan aplazados
-el homing, los movimientos automáticos, las pruebas del codo con carga y el ajuste del PID.
+La entrega se revisa desde el [índice principal](../README.md). Los puntos técnicos que siguen abiertos
+se conservan como limitaciones y posibles líneas futuras. No iniciar nuevos ensayos ni hacer commit o push.
 
 ### Medidas y pruebas del 15 al 17/12/2026
 
@@ -403,7 +420,7 @@ ese momento. Los grados inferidos de los potenciómetros y los diagnósticos de 
   entradas y 0 V entre bornes de motor. Después pudo mover la base por órdenes. La causa del arranque sigue
   sin aclararse. Las mediciones en reposo no permiten descartarlo.
 - **Codo.** No respondió con IN1 en D11. En reposo se midieron 5,068 V en IN1, 5,1 V en IN2 y 0 V entre bornes.
-  Falta verificar la salida bajo orden, el traslado de IN1 a D3 y el sentido y umbral del motor en ambos sentidos.
+  Las [pruebas posteriores](ENSAYOS.md) verificaron la señal en D3 y compararon los módulos.
 
 ### Recorrido de las articulaciones
 
@@ -452,12 +469,12 @@ hayan impreso ni probado. [build_gripper.py](scripts/build_gripper.py) conserva 
 Quedan pendientes la fijación y la calibración de apertura y cierre. Los valores de 100° y 60° de la v3.2
 son provisionales.
 
-### Pendientes después de resolver el arranque
+### Posibles mejoras fuera del alcance de la entrega
 
 - Verificar polaridades, identificación de cables, alimentación y las dos entradas de cada controlador. Aclarar
   también el arranque espontáneo de la base. Medir el ángulo real de FC1 antes de dar por válido el homing.
 - Mantener la v3.2 como referencia. Si se retoma la propuesta v3.3, trabajar en una copia. Evaluar límites
   fijos con margen, detección de pérdida de señal y PWM mínimo por sentido. Validar que el filtrado no oculte
   un sensor desconectado. Ajustar los PID en el brazo real y comprobar el margen de par del hombro.
-- Integrar la versión del firmware completo para DRV8871 y joystick, actualizar `CABLEADO/` y revisar la guía
-  de montaje en PDF, anterior a la tutoría del 10/11. La revisión de los esquemas sigue pendiente.
+- Integrar el firmware completo para DRV8871 y joystick. Actualizar los dos esquemas antiguos y la guía de
+  montaje en PDF, anterior a la tutoría del 10/11.

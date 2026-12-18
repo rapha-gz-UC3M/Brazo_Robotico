@@ -1,25 +1,30 @@
-# Gripper_Rapha: brazo robótico completo, listo para imprimir y montar
+# Integración mecánica, electrónica y control
 
-Carpeta de Rafa en el proyecto del brazo. Tiene el gripper (su parte) y la **versión final de todo el brazo**:
-la base de Ignacio y el brazo de Vasil, con los cambios necesarios para que monte, se imprima bien y lleve los
-motores comprados (**JGB37-520B de 12 V y 45 RPM con encoder**). Las carpetas `Arm_Vasil` y `Base_Ignacio` no se
-modifican: aquí solo hay copias.
+[Entrega](../Entrega_final/README.md) · [Resultados de banco](ENSAYOS.md) · [Guía del repositorio](../README.md)
 
-![Brazo completo](ENSAMBLAJE/imagenes/brazo_lateral.png)
+Esta carpeta reúne el diseño de la pinza, las adaptaciones de la base y del brazo, el montaje y el software.
+Los diseños originales están en [Arm_Vasil](../Arm_Vasil/) y [Base_Ignacio](../Base_Ignacio/).
+
+**Estado a 18/12/2026.** Pruebas con potencia finalizadas. El motor del codo giró al usar el controlador del
+hombro. El controlador del codo sigue bajo sospecha. El arranque del hombro y el agarre de la pinza quedaron
+sin resolver. El apilado se demostró en simulación.
+
+<img src="ENSAMBLAJE/imagenes/brazo_iso.png" width="360" alt="Vista isométrica del conjunto integrado">
 
 ## Qué hay en cada carpeta
 
 | Carpeta / archivo | Para qué |
 |---|---|
-| [`IMPRIMIR/`](IMPRIMIR/README.md) | **Todo lo que hay que imprimir** (31 archivos en `1_base`, `2_brazo` y `3_gripper`), en mm y orientado, con cantidades y ajustes |
+| [Impresión](IMPRIMIR/README.md) | Selección de piezas, ajustes y variantes. Hay alternativas que no deben imprimirse juntas |
 | [`TORNILLERIA.md`](TORNILLERIA.md) | Lista de compra de tornillos y dónde va cada uno |
 | [`ENSAMBLAJE/`](ENSAMBLAJE/README.md) | El brazo entero montado (STL para Solid Edge), los motores, qué se ha cambiado respecto a las piezas originales y las comprobaciones |
 | [`GRIPPER/`](GRIPPER/README.md) | Diseño de la pinza: acople a la punta del antebrazo, Solid Edge, comprobaciones y pinza original |
-| [`CABLEADO/`](CABLEADO/README.md) | **Guía de cableado**: esquemas, alimentación, controladores, sensores, servo, tabla de pines, montaje sobre la tabla de aglomerado y comprobaciones |
-| [`SOFTWARE/`](SOFTWARE/README.md) | **Programa del Arduino** (control PID de las 3 articulaciones, homing, seguridad, apilar cubos) y herramientas de PC: interfaz gráfica, registro de ensayos y ajuste del PID para el informe, y un simulador |
-| [`scripts/`](scripts/README.md) | Código que genera todo lo anterior (`python scripts/generar_todo.py`) |
+| [Cableado](CABLEADO/README.md) | Pines del UNO, DRV8871, sensores y diagrama del ensayo del codo |
+| [Software](SOFTWARE/README.md) | Pruebas por componentes, control PID, simulador del firmware y herramientas de PC |
+| [Scripts de CAD](scripts/README.md) | Generación de piezas, ensamblaje y vistas explosionadas |
 
-La guía de montaje paso a paso (con la electrónica) está en el documento compartido del equipo.
+La [guía de montaje anterior](Guía%20de%20montaje%20del%20brazo%20robótico.pdf) sirve de referencia mecánica.
+La electrónica cambió después. Para identificar los pines, consultar la guía de cableado de esta carpeta.
 
 ## Resumen del brazo
 
@@ -30,5 +35,5 @@ La guía de montaje paso a paso (con la electrónica) está en el documento comp
 - **Hombro y codo:** cada uno con un motor atornillado a su shield, un piñón de 10 y una corona de 30 dientes
   (3:1) y un potenciómetro en el eje.
 - **Pinza:** servo MG90S a 5 V, con un condensador de 470 µF junto al conector (sin convertidor aparte).
-- **Con los motores de 45 RPM**, el hombro va justo de par: sostiene el brazo cerca de la vertical, pero no estirado
-  en horizontal. Detalles y soluciones en [`ENSAMBLAJE/README.md`](ENSAMBLAJE/README.md#los-motores-jgb37-520b-12-v-45-rpm-con-encoder).
+- **Par del hombro.** El modelo estima poco margen con el brazo extendido. El fallo posterior de subida
+  cerca de la vertical sigue sin diagnóstico definitivo. Véanse los [cálculos mecánicos](ENSAMBLAJE/README.md) y los [ensayos](ENSAYOS.md).

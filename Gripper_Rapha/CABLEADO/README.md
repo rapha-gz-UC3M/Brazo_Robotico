@@ -1,4 +1,48 @@
-# Guía de cableado del brazo robótico
+# Cableado del prototipo · Arduino UNO R3 y DRV8871
+
+[Resultados de banco](../ENSAYOS.md) · [Programas compatibles](../SOFTWARE/README.md) · [Informe, figuras 5 y 6](../../Entrega_final/Robotic_Arm_Report.pdf)
+
+**Estado a 18/12/2026.** El brazo queda fuera de servicio para pruebas con potencia. Se observaron
+arranques inesperados, variaciones de brillo del LED de alimentación y un probable fallo del módulo del codo.
+Apoyar el brazo antes de desconectar. Sin corriente el hombro puede caer. No cambiar cables con tensión.
+
+## Mapa del programa de componentes
+
+Asignaciones comprobadas en [prueba_componentes.ino](../SOFTWARE/prueba_componentes/prueba_componentes.ino).
+La tabla describe la configuración normal. Durante la comparación del codo se usó temporalmente el canal del hombro.
+
+| Articulación | IN1 · PWM | IN2 · sentido | Sensor |
+|---|---|---|---|
+| Base | D5 | D7 | Encoder C1 en D2 y C2 en D4. FC1 en A4 y FC2 en D10 |
+| Hombro | D6 | D11 | Potenciómetro en A0 |
+| Codo | D3 | A2 | Potenciómetro en A1 con 10 µF entre A1 y GND |
+| Pinza | Señal D9 | — | Servo MG90S |
+
+- Los finales de carrera de este montaje son normalmente cerrados. El común va a GND. Un contacto abierto
+  se lee como pulsado. El programa de componentes solo informa del estado.
+- El diseño distribuye la alimentación de la batería 3S por el interruptor a POWER + de cada módulo y Vin
+  del UNO. Cada POWER − tiene su retorno a la masa común. El GND de señal no sustituye al retorno de potencia.
+- M1 y M2 van a las dos salidas MOTOR de un solo controlador. El encoder requiere su propia alimentación
+  compatible y dos entradas de señal. Revisar la identificación de los pines en la placa del motor.
+- Según la [tabla 1 de Texas Instruments](https://www.ti.com/lit/ds/symlink/drv8871.pdf), dos entradas altas
+  ordenan freno y dos bajas dejan el puente libre. Si una sola entrada pierde el nivel alto, el motor
+  puede arrancar. El freno eléctrico no asegura la postura del hombro.
+
+## Dos configuraciones de diagnóstico
+
+La [variante de lectura del encoder](../SOFTWARE/prueba_componentes_encoder/README.md) reutiliza A3 y A5
+en lugar del joystick y el bumper. Solo se verificaron la compilación y el contador en el PC. El segundo
+montaje del diagrama documenta la comparación que se hizo con el programa original.
+
+![Encoder del codo y comparación de módulos DRV8871](encoder_codo.png)
+
+[Esquema vectorial](encoder_codo.svg) · [Pines del UNO R3](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf)
+
+<details>
+<summary>Archivo histórico del 12/11/2026 · controladores con EN. Incompatible con el cableado del prototipo</summary>
+
+> La guía y los dos esquemas siguientes se conservan para documentar la evolución del diseño. No aplicar sus
+> pines, modo de control, lógica de finales de carrera ni instrucciones de arranque a los DRV8871.
 
 Actualizada el 12 de noviembre de 2026, tras la tutoría: sin fusible ni convertidor de 5 V, con condensadores, y todo
 montado sobre una tabla de aglomerado.
@@ -251,3 +295,5 @@ La primera vez que muevas los motores, ten la mano en el interruptor general. Es
 | `!! FALLO: ... se mueve al reves` | Motor conectado al revés | Comando `SENTIDO j` (o `INV j`) |
 | La pinza tiembla o no llega a cerrar | Los 5 V del servo caen al apretar | Condensador de 470 µF junto al servo; usar la salida de 5 V del L298N |
 | Un cable o un controlador se calienta mucho | Corto en +12 V o motor bloqueado mucho tiempo | Apagar enseguida con el interruptor. Revisar el cableado y que ninguna articulación esté atascada |
+
+</details>

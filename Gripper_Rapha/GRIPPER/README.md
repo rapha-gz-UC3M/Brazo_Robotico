@@ -5,6 +5,10 @@ antebrazo de Vasil, que está formado por **dos placas paralelas**: `Brazo Parte
 Todo está a **escala ×1,5**, salvo lo que encaja con piezas compradas (servo y tornillos), que está a tamaño real.
 Las piezas para imprimir están en [`../IMPRIMIR/3_gripper/`](../IMPRIMIR/3_gripper/).
 
+**Resultado físico a 18/12/2026.** El servo resbaló dentro de `gear_right`. Las variantes
+[Ø4,6 mm](../IMPRIMIR/3_gripper/gear_right_eje4_6.stl) y [Ø4,4 mm](../IMPRIMIR/3_gripper/gear_right_eje4_4.stl)
+quedaron sin validar. Las aperturas geométricas de esta guía no acreditan el agarre de un cubo.
+
 ![Montaje en el antebrazo](imagenes/montaje_antebrazo_vasil.png)
 
 ## Carpetas

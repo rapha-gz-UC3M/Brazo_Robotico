@@ -1,7 +1,11 @@
 # Scripts
 
-Regeneran todo lo de `Gripper_Rapha` a partir de los STL del repo. Los archivos de Vasil
-(`../Arm_Vasil/Brazo_modificado_STL`) y de Ignacio (`../Base_Ignacio`) solo se leen.
+Generan piezas, ensamblajes y vistas a partir de los STL del repositorio. Los archivos de
+[Vasil](../../Arm_Vasil/) y de [Ignacio](../../Base_Ignacio/) solo se leen.
+
+La [entrega](../../Entrega_final/README.md) incluye los modelos ya generados. Para revisarlos no hace
+falta ejecutar estos scripts. La regeneración puede sobrescribir resultados. El generador de la pinza
+mantiene el diámetro de 4,9 mm y la base de origen recibió cambios tras el ensamblaje.
 
 ```
 pip install trimesh manifold3d shapely scipy rtree olefile matplotlib

@@ -1,9 +1,57 @@
-# SOFTWARE del brazo robótico
+# Software de control, diagnóstico y simulación
 
-Programa del Arduino UNO (control de las 3 articulaciones y de la pinza, homing, seguridad, trayectorias y tarea
-de apilar cubos) y herramientas de PC (interfaz gráfica, registro de ensayos y ajuste del PID para el informe).
+[Resultados de banco](../ENSAYOS.md) · [Pines del prototipo](../CABLEADO/README.md) · [Simulador 3D](../../Entrega_final/Robotic_Arm_Simulator.html)
 
-Cumple lo que piden los apuntes de la asignatura:
+**Cierre a 18/12/2026.** Las pruebas con motores han terminado. El módulo del codo y el arranque del hombro
+quedaron sin resolver. Para revisar el proyecto sin hardware se puede abrir el HTML de la entrega o consultar
+el [modelo del firmware](simulacion/) y sus [órdenes de apilado](simulacion/guion_apilar.txt).
+
+## Qué versión corresponde a cada ensayo
+
+| Programa | Función y alcance |
+|---|---|
+| [prueba_componentes](prueba_componentes/prueba_componentes.ino) | Pulsos manuales y lectura de sensores. Usado en las medidas de banco. Sin PID ni límites de posición. `x` no interrumpe el pulso en curso |
+| [prueba_componentes_encoder](prueba_componentes_encoder/README.md) | Diagnóstico de A1 y del encoder del codo en A3/A5. Actuadores desactivados por defecto. Compilado y probado con señales sintéticas |
+| [brazo_prueba_solo_base](brazo_prueba_solo_base/brazo_prueba_solo_base.ino) | Programa de arranque automático, homing y recorrido de la base. Sin resultado físico registrado |
+| [brazo_prueba_v3_2](brazo_prueba_v3_2/brazo_prueba_v3_2.ino) | Control PID y autotest automático. Incluso con `PRUEBA = 1` intenta mover primero el hombro |
+| [brazo_robotico](brazo_robotico/config.h) | Firmware completo para el modelo y las [herramientas de PC](pc/). Su configuración actual usa EN, IN1 e IN2 y es incompatible con el montaje DRV8871 |
+
+El [histórico de programas](historico/README.md) agrupa las seis pruebas anteriores al cambio de pines
+del 17 de diciembre. Incluye la comparación de su cableado con el de la entrega.
+
+## Verificación sin placa
+
+Compilaciones del 18/12/2026 para UNO R3, con Arduino CLI 1.6.0, Arduino AVR Boards 1.8.8 y Servo 1.3.0.
+El uso de RAM indicado por el compilador corresponde a las variables globales. La compilación no valida
+la compatibilidad eléctrica ni el comportamiento bajo carga.
+
+| Programa | Flash (bytes) | RAM global (bytes) |
+|---|---:|---:|
+| `prueba_componentes` | 8 618 | 348 |
+| `prueba_componentes_encoder` | 6 722 | 351 |
+| `brazo_prueba_solo_base` | 22 842 | 1 034 |
+| `brazo_prueba_v3_2` | 23 902 | 1 095 |
+| `brazo_robotico` | 30 062 | 1 148 |
+
+Para repetir la comprobación desde esta carpeta en PowerShell, con Arduino CLI y G++ en el PATH y la
+librería Servo disponible para el compilador, ejecutar los siguientes comandos. El último ejecuta el
+ensayo sintético del contador, que cubre cuatro fases iniciales, ambos sentidos, rebotes y saltos.
+
+```powershell
+foreach ($programa in 'prueba_componentes','prueba_componentes_encoder','brazo_prueba_solo_base','brazo_prueba_v3_2','brazo_robotico') {
+    arduino-cli compile --fqbn arduino:avr:uno $programa
+    if ($LASTEXITCODE -ne 0) { throw "Error de compilación en $programa" }
+}
+$prueba = Join-Path $env:TEMP ("encoder_uc3m_" + [guid]::NewGuid() + ".exe")
+g++ -std=c++11 prueba_componentes_encoder/tests/encoder.cpp -o $prueba
+if ($LASTEXITCODE -eq 0) { & $prueba }
+```
+
+## Documentación del firmware completo
+
+Las secciones siguientes describen el diseño de `brazo_robotico`, incluidas sus órdenes y condiciones de
+arranque. No constituyen instrucciones de puesta en marcha para el prototipo entregado. La tabla indica
+dónde se implementa cada función. Los resultados experimentales están en la [ficha de ensayos](../ENSAYOS.md).
 
 | Requisito | Dónde está |
 |---|---|
@@ -34,6 +82,9 @@ Cumple lo que piden los apuntes de la asignatura:
 | `pc/ajuste_pid.py` | Identifica el modelo de una articulación y calcula el PID (SIMC, ZN por relé y optimizado) |
 | `pc/brazo_serial.py` · `pc/modelo.py` | Conexión serie y cinemática en Python (lee `config.h`) |
 | `simulacion/` | Simulador en el PC del mismo código del Arduino, para probar sin el brazo |
+
+<details>
+<summary>Referencia de brazo_robotico para el diseño anterior con EN · sin compatibilidad directa con el prototipo</summary>
 
 ## 1. Cargar el programa en el Arduino
 
@@ -200,6 +251,8 @@ Mayúsculas o minúsculas da igual. Los números pueden ir separados por espacio
 
 Antes de apagar, deja el brazo en reposo (`J 0 10 100`) o sujétalo: sin corriente, el hombro puede caer.
 
+</details>
+
 ## 7. Probar sin el brazo (simulador)
 
 El simulador compila **el mismo código** del Arduino en el PC, con un modelo de los motores, los sensores y la
@@ -215,8 +268,8 @@ conectado al revés (para probar `SENTIDO` y la detección de fallos).
 
 ## Notas
 
-- **Hombro de 45 RPM**: sostiene bien el brazo cerca de la vertical, pero estirado va al límite. Compensa la
-  gravedad (`CARGA` / `G`) y trabaja entre 160 y 300 mm.
+- **Hombro de 45 RPM.** El margen de par depende de la postura. En el ensayo final se registró un fallo de
+  subida incluso cerca de la vertical.
 - Las ganancias de `config.h` son de partida (ajustadas en el simulador). Hay que ajustarlas en el brazo real
   (apartado 4).
 - El programa ocupa el 93 % de la memoria del UNO, así que queda poco sitio para añadir textos. Por eso `AYUDA`

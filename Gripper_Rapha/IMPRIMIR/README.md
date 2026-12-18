@@ -1,7 +1,19 @@
 # Qué imprimir
 
-Todo está en **mm**, ya apoyado en la cama y en la orientación recomendada: importar e imprimir **sin escalar ni
-girar**. Cada archivo se imprime **una vez**; los que acaban en `_x2`, `_x3` o `_x4` ya traen dentro esas copias.
+La selección de referencia consta de **31 STL**. Las tablas identifican las piezas de base, brazo y pinza.
+Los nombres que acaban en `_x2`, `_x3` o `_x4` incluyen esas copias. Las alternativas no se suman al conjunto.
+
+**Excepciones y variantes**
+
+- Los archivos de referencia están en mm. La variante `Shield 2 - Agujeros motor.stl` se exportó en pulgadas
+  y no se validó en el conjunto. Si se interpreta en mm, necesita un factor 25,4. No sustituir automáticamente
+  `Shield_2_placa.stl`.
+- La [placa del codo con cuna](2_brazo/variantes/Shield_2_placa_con_cuna.stl) se conserva como alternativa
+  al soporte plano del conjunto de referencia. Se revisó en CAD. No se documentó un montaje real de esa variante.
+- Los engranajes de Ø4,6 y Ø4,4 son alternativas al de Ø4,9. El original resbaló durante las pruebas.
+  Los dos ajustes nuevos siguen sin verificar.
+- La pieza de base integrada en esta carpeta corresponde al montaje documentado. La revisión de Ignacio
+  en [Base_Ignacio](../../Base_Ignacio/) incluye cambios posteriores y el soporte del microinterruptor.
 
 Configuración general: PLA, boquilla de 0,4 mm, 3–4 perímetros, compensación de pata de elefante activada.
 La cama tiene que medir al menos **220 mm** (las placas `Brazo_Parte_1` miden 217,5 mm y las dos coronas 198 mm).

@@ -1,5 +1,11 @@
 # Ensamblaje del brazo completo
 
+[Modelo STL](ensamblaje_brazo.stl) · [Vistas explosionadas](explosionados/Explosionados_brazo_robotico.pdf) · [Piezas colocadas](piezas_colocadas/) · [Ensayos del prototipo](../ENSAYOS.md)
+
+El ensamblaje describe la geometría de diseño. Las comprobaciones de interferencias, apertura y par que
+siguen son cálculos o revisiones del modelo. Los ensayos físicos se documentan aparte. La base integrada
+precede a la última revisión de [Base_Ignacio](../../Base_Ignacio/).
+
 Base (Ignacio) + brazo (Vasil) + gripper (Rapha), con las piezas finales de `../IMPRIMIR/` y los motores
 comprados: **JGB37-520B de 12 V y 45 RPM con encoder**. Las piezas de Vasil y de Ignacio **no se han tocado** en sus
 carpetas: lo que se ha cambiado son copias que están aquí.
